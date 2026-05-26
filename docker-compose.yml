@@ -1,0 +1,71 @@
+version: '3.8'
+
+services:
+  # 1. Database: PostgreSQL 16
+  postgres:
+    image: postgres:16-alpine
+    container_name: carolus_postgres
+    restart: always
+    environment:
+      POSTGRES_DB: ticketing
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  # 2. Caching: Redis
+  redis:
+    image: redis:7-alpine
+    container_name: carolus_redis
+    restart: always
+    ports:
+      - "6379:6379"
+
+  # 3. Message Broker: RabbitMQ
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: carolus_rabbitmq
+    restart: always
+    ports:
+      - "5672:5672"
+      - "15672:15672" # RabbitMQ Management Web UI
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+
+  # 4. Backend Service (Spring Boot)
+  backend:
+    build: ./backend
+    container_name: carolus_backend
+    restart: always
+    depends_on:
+      - postgres
+      - redis
+      - rabbitmq
+    ports:
+      - "8080:8080"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/ticketing
+      - SPRING_DATASOURCE_USERNAME=postgres
+      - SPRING_DATASOURCE_PASSWORD=postgres
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_PORT=5672
+
+  # 5. Frontend Service (Next.js)
+  frontend:
+    build: ./frontend
+    container_name: carolus_frontend
+    restart: always
+    depends_on:
+      - backend
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8080
+
+volumes:
+  pgdata:
